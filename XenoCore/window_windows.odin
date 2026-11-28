@@ -3,11 +3,17 @@ package xenocore
 import "base:runtime"
 import windows "core:sys/windows"
 
+foreign import gdi32 "system:Gdi32.lib"
+@(private, default_calling_convention = "system")
+foreign gdi32 {
+	SetStretchBltMode :: proc(hdc: windows.HDC, mode: i32) -> i32 ---
+}
+
 Window_OS :: struct	{
 	hwnd : windows.HWND,
 	hdc : windows.HDC,
 	show_cursor : bool,
-	//gamepad_retry_tick : [MAX_GAMEPADS]i64,
+	//gamepad_retry_rate : [MAX_GAMEPADS]i64,
 }
 
 @(private = "file")
@@ -138,4 +144,33 @@ window_proc :: proc "system" (hwnd: windows.HWND, msg: windows.UINT, wparam: win
 		return 1
 	}
 	return windows.DefWindowProcW(hwnd, msg, wparam, lparam)
+}
+
+@(private)
+_scan_messages :: proc(w: ^Window) {
+	message : windows.MSG
+	for windows.PeekMessageW(&message, nil, 0, 0, windows.PM_REMOVE) {
+		windows.DispatchMessageW(&message)
+	}
+}
+
+@(private)
+_present :: proc(w: ^Window, pixels: []u32, width: i32, height: i32) {
+	info := windows.BITMAPINFO({
+				bmiHeader = windows.BITMAPINFOHEADER({
+					biSize = size_of(windows.BITMAPINFOHEADER),
+					biWidth = width,
+					biHeight = -height,
+					biPlanes = 1,
+					biBitCount = 32,
+					biCompression = windows.BI_RGB,
+				}),
+			})
+	SetStretchBltMode(w.os.hdc, windows.COLORONCOLOR)
+	windows.StretchDIBits(w.os.hdc, 0, 0, w.width, w.height, 0, 0, width, height, raw_data(pixels), &info, windows.DIB_RGB_COLORS, windows.SRCCOPY)
+}
+
+@(private)
+_display_sync:: proc() {
+	windows.DwmFlush()
 }
